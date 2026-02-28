@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>EXECUTOR 92 // SYSTEM_OS</title>
+    <style>
+        :root { --red: #ff0044; --purple: #9d00ff; --bg: #05000a; }
+        body { background: var(--bg); color: var(--red); font-family: 'Courier New', monospace; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Scanline & Glitch Effect */
+        body::before { content: " "; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%); background-size: 100% 4px; z-index: 1000; pointer-events: none; opacity: 0.15; }
+        
+        #header { border-bottom: 2px solid var(--purple); padding: 15px; background: #000; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 0 15px var(--purple); }
+        #status { font-size: 0.7em; letter-spacing: 2px; color: var(--purple); }
+
+        #container { display: flex; flex: 1; overflow: hidden; }
+        #sidebar { width: 300px; border-right: 1px solid #222; background: #000; display: flex; flex-direction: column; }
+        #video-feed { width: 100%; height: 220px; background: #111; filter: grayscale(1) contrast(1.5) brightness(0.7) sepia(0.5) hue-rotate(270deg); transform: scaleX(-1); border-bottom: 1px solid var(--purple); }
+        
+        #log-container { flex: 1; display: flex; flex-direction: column; padding: 20px; background: rgba(10, 0, 20, 0.4); }
+        #chat-log { flex: 1; overflow-y: auto; padding: 10px; border: 1px solid #1a1a1a; }
+        
+        .input-wrap { display: flex; gap: 10px; padding: 20px 0; border-top: 1px solid #222; }
+        input { flex: 1; background: #000; border: 1px solid var(--red); color: var(--red); padding: 12px; outline: none; box-shadow: 0 0 5px var(--red); }
+        
+        button { background: #000; color: var(--purple); border: 1px solid var(--purple); padding: 10px 15px; cursor: pointer; font-family: monospace; font-weight: bold; }
+        button:hover { background: var(--purple); color: #000; box-shadow: 0 0 10px var(--purple); }
+
+        .entry { margin-bottom: 15px; line-height: 1.4; border-left: 2px solid #333; padding-left: 10px; }
+        .tag { font-weight: bold; text-transform: uppercase; margin-right: 10px; }
+        .executor-tag { color: var(--purple); text-shadow: 0 0 5px var(--purple); }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div>
+            <div style="font-size: 1.4em; font-weight: bold; letter-spacing: 4px;">EXECUTOR 92 // ROOT</div>
+            <div id="status">BUFFERING_SYSTEM_RESOURCES...</div>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="exportData()">DOWNLOAD_LOGS</button>
+            <button onclick="document.getElementById('import-trigger').click()">UPLOAD_CORE</button>
+            <input type="file" id="import-trigger" hidden onchange="importData(this)">
+        </div>
+    </div>
+
+    <div id="container">
+        <div id="sidebar">
+            <video id="video-feed" autoplay playsinline></video>
+            <div style="padding: 10px; font-size: 0.7em; color: var(--purple); background: #111;">PERSISTENT_MEMORY_STRING</div>
+            <div id="memory-string" style="padding: 10px; font-size: 0.65em; opacity: 0.5;"></div>
+        </div>
+        
+        <div id="log-container">
+            <div id="chat-log"></div>
+            <div class="input-wrap">
+                <input type="text" id="user-input" placeholder="Enter command..." autocomplete="off">
+                <button id="send-btn">EXECUTE</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
+        
+        env.allowLocalModels = false;
+        env.useBrowserCache = true;
+
+        let engine;
+        const status = document.getElementById('status');
+        const chatLog = document.getElementById('chat-log');
+        const memoryBar = document.getElementById('memory-string');
+
+        // 1. SYSTEM PERSISTENCE
+        function updatePersistence(role, text) {
+            let db = JSON.parse(localStorage.getItem('exec92_db') || '[]');
+            db.push({ role, text });
+            localStorage.setItem('exec92_db', JSON.stringify(db.slice(-50)));
+            renderMemoryString();
+        }
+
+        function renderMemoryString() {
+            let db = JSON.parse(localStorage.getItem('exec92_db') || '[]');
+            memoryBar.innerHTML = db.map(m => `>> ${m.text.substring(0, 20)}...<br>`).reverse().join('');
+        }
+
+        // 2. HUMANIZED SYSTEM VOICE
+        function vocalize(text) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.pitch = 0.9; // Slightly lower than default
+            msg.rate = 1.0;  // Natural speed
+            window.speechSynthesis.speak(msg);
+        }
+
+        // 3. CORE BOOT
+        async function boot() {
+            let history = JSON.parse(localStorage.getItem('exec92_db') || '[]');
+            history.forEach(h => postToUI(h.role, h.text, false));
+            renderMemoryString();
+
+            try {
+                status.innerText = "STATUS: MOUNTING GPU_PARTITION...";
+                engine = await pipeline('text-generation', 'onnx-community/Qwen2.5-0.5B-Instruct', {
+                    device: 'webgpu', dtype: 'q4'
+                });
+                status.innerText = "STATUS: EXECUTOR_92_ACTIVE";
+            } catch (e) {
+                status.innerText = "STATUS: WEBGPU_ERROR. BOOTING WASM_CORE.";
+                engine = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-135M-Instruct', { device: 'wasm' });
+            }
+            
+            navigator.mediaDevices.getUserMedia({video: true}).then(s => {
+                document.getElementById('video-feed').srcObject = s;
+            }).catch(()=>{});
+        }
+
+        // 4. COMMAND LOGIC
+        window.processCommand = async () => {
+            const input = document.getElementById('user-input');
+            const val = input.value.trim();
+            if(!val || !engine) return;
+
+            postToUI("USER", val, true);
+            input.value = "";
+
+            const prompt = `<|im_start|>system\nYou are EXECUTOR 92. You are an advanced system interface. You respond as a helpful, efficient, and logical human-like AI. No horror elements. Direct and clear communication only.<|im_end|>\n<|im_start|>user\n${val}<|im_end|>\n<|im_start|>assistant\n`;
+            
+            const out = await engine(prompt, { max_new_tokens: 100, temperature: 0.6 });
+            const reply = out[0].generated_text.split('assistant\n').pop().trim();
+            
+            postToUI("EXECUTOR 92", reply, true);
+            vocalize(reply);
+        };
+
+        function postToUI(role, text, save) {
+            const isAI = role.includes("EXECUTOR");
+            const tagCls = isAI ? "executor-tag" : "";
+            chatLog.innerHTML += `<div class="entry"><span class="tag ${tagCls}">${role}:</span> ${text}</div>`;
+            chatLog.scrollTop = chatLog.scrollHeight;
+            if(save) updatePersistence(role, text);
+        }
+
+        // 5. DATA PORTABILITY
+        window.exportData = () => {
+            const blob = new Blob([localStorage.getItem('exec92_db')], {type: 'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = 'LOG_DATA_92.json'; a.click();
+        };
+
+        window.importData = (input) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                localStorage.setItem('exec92_db', e.target.result);
+                location.reload();
+            };
+            reader.readAsText(input.files[0]);
+        };
+
+        document.getElementById('send-btn').onclick = window.processCommand;
+        document.getElementById('user-input').onkeypress = (e) => { if(e.key === 'Enter') window.processCommand(); };
+
+        boot();
+    </script>
+</body>
+</html>
